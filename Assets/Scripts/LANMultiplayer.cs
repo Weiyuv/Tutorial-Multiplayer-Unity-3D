@@ -27,8 +27,8 @@ public class LANMultiplayer : MonoBehaviour
 
     private void Awake()
     {
-        UnityEngine.Cursor.lockState = CursorLockMode.None;
-        UnityEngine.Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
 
         BloquearMovimento();
         LocalizarNetworkManager();
@@ -42,21 +42,21 @@ public class LANMultiplayer : MonoBehaviour
         if (menuCanvas != null)
             menuCanvas.gameObject.SetActive(true);
 
-        UnityEngine.Cursor.lockState = CursorLockMode.None;
-        UnityEngine.Cursor.visible = true;
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
 
         if (networkManager == null)
             AtualizarStatus("NetworkManager não encontrado na cena.");
         else
-            AtualizarStatus("Digite o IP e a porta ou crie uma sala.");
+            AtualizarStatus("Digite o IP do anfitrião e a porta ou crie uma sala.");
     }
 
     private void Update()
     {
         if (menuCanvas != null && menuCanvas.gameObject.activeInHierarchy)
         {
-            UnityEngine.Cursor.lockState = CursorLockMode.None;
-            UnityEngine.Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
         }
     }
 
@@ -147,16 +147,32 @@ public class LANMultiplayer : MonoBehaviour
 
         string ip = ipInput != null ? ipInput.text.Trim() : "";
 
+        ip = ip.Replace(" ", "");
+
         if (string.IsNullOrWhiteSpace(ip))
         {
-            AtualizarStatus("Digite o IP do anfitrião.");
+            AtualizarStatus("Digite o IPv4 do computador anfitrião.");
             return;
         }
 
-        if (!IPAddress.TryParse(ip, out IPAddress endereco) ||
-            endereco.AddressFamily != AddressFamily.InterNetwork)
+        if (!IPAddress.TryParse(ip, out IPAddress endereco))
         {
-            AtualizarStatus("Digite um endereço IPv4 válido.");
+            AtualizarStatus("IP inválido: " + ip + ". Exemplo: 192.168.1.100");
+            return;
+        }
+
+        if (endereco.AddressFamily != AddressFamily.InterNetwork)
+        {
+            AtualizarStatus("Use um endereço IPv4, não IPv6.");
+            return;
+        }
+
+        if (endereco.Equals(IPAddress.Any) ||
+            endereco.Equals(IPAddress.None) ||
+            endereco.Equals(IPAddress.Broadcast) ||
+            endereco.Equals(IPAddress.Loopback))
+        {
+            AtualizarStatus("Digite o IPv4 da rede do computador anfitrião.");
             return;
         }
 
@@ -165,7 +181,7 @@ public class LANMultiplayer : MonoBehaviour
 
         transport.SetConnectionData(ip, porta);
 
-        AtualizarStatus("Conectando ao anfitrião...");
+        AtualizarStatus("Conectando ao anfitrião " + ip + "...");
 
         bool iniciado = networkManager.StartClient();
 
@@ -239,8 +255,8 @@ public class LANMultiplayer : MonoBehaviour
             if (menuCanvas != null)
                 menuCanvas.gameObject.SetActive(true);
 
-            UnityEngine.Cursor.lockState = CursorLockMode.None;
-            UnityEngine.Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
 
             AtualizarStatus("Desconectado. Tente entrar novamente.");
         }
@@ -256,8 +272,8 @@ public class LANMultiplayer : MonoBehaviour
 
         menuCanvas.gameObject.SetActive(false);
 
-        UnityEngine.Cursor.lockState = CursorLockMode.Locked;
-        UnityEngine.Cursor.visible = false;
+        Cursor.lockState = CursorLockMode.Locked;
+        Cursor.visible = false;
     }
 
     private void AtualizarStatus(string mensagem)

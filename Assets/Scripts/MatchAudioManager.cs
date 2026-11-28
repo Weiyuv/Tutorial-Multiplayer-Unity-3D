@@ -2,7 +2,6 @@
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using Unity.Netcode;
 
 public class MatchAudioManager : MonoBehaviour
@@ -103,7 +102,6 @@ public class MatchAudioManager : MonoBehaviour
         }
 
         UpdateDashDetection();
-        UpdateSwordSwing();
     }
 
     private bool VerificarConexao()
@@ -178,8 +176,8 @@ public class MatchAudioManager : MonoBehaviour
 
         foreach (CrystalSwordAttack attack in attacks)
         {
-            if (attack != null)
-                registeredAttacks.Add(attack);
+            if (attack != null && registeredAttacks.Add(attack))
+                attack.AttackStarted += HandleSwordAttackStarted;
         }
 
         RemoveDestroyedObjects();
@@ -228,6 +226,20 @@ public class MatchAudioManager : MonoBehaviour
         PlayEnemyDeath();
     }
 
+    private void HandleSwordAttackStarted(CrystalSwordAttack attack)
+    {
+        if (attack == null || !attack.IsOwner)
+            return;
+
+        if (NetworkManager.Singleton == null)
+            return;
+
+        if (NetworkManager.Singleton.LocalClientId != attack.OwnerClientId)
+            return;
+
+        PlaySwordSwing();
+    }
+
     private void UpdateDashDetection()
     {
         dashSnapshot.Clear();
@@ -256,24 +268,6 @@ public class MatchAudioManager : MonoBehaviour
 
             if (dashStates.ContainsKey(movement))
                 dashStates[movement] = currentlyDashing;
-        }
-    }
-
-    private void UpdateSwordSwing()
-    {
-        if (Mouse.current == null)
-            return;
-
-        if (!Mouse.current.leftButton.wasPressedThisFrame)
-            return;
-
-        foreach (CrystalSwordAttack attack in registeredAttacks)
-        {
-            if (attack != null && attack.IsOwner)
-            {
-                PlaySwordSwing();
-                return;
-            }
         }
     }
 
@@ -410,6 +404,12 @@ public class MatchAudioManager : MonoBehaviour
 
             entry.Key.HealthChanged -= entry.Value.healthChangedHandler;
             entry.Key.Death -= entry.Value.deathHandler;
+        }
+
+        foreach (CrystalSwordAttack attack in registeredAttacks)
+        {
+            if (attack != null)
+                attack.AttackStarted -= HandleSwordAttackStarted;
         }
 
         registeredHealth.Clear();

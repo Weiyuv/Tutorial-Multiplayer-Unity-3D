@@ -1,8 +1,11 @@
 
 using System.Collections.Generic;
 using Unity.Netcode;
+using Unity.Netcode.Components;
 using UnityEngine;
 
+[RequireComponent(typeof(NetworkObject))]
+[RequireComponent(typeof(NetworkTransform))]
 public class Crystal : NetworkBehaviour
 {
     private readonly NetworkVariable<bool> isHeld =
@@ -12,8 +15,9 @@ public class Crystal : NetworkBehaviour
         new NetworkVariable<ulong>(ulong.MaxValue);
 
     private Rigidbody rb;
+    private NetworkTransform networkTransform;
     private Collider[] colliders;
-    private CrystalCollector localCollector;
+    private CrystalCollector holderCollector;
 
     private readonly HashSet<Collider> attackColliders =
         new HashSet<Collider>();
@@ -24,6 +28,7 @@ public class Crystal : NetworkBehaviour
     private void Awake()
     {
         rb = GetComponent<Rigidbody>();
+        networkTransform = GetComponent<NetworkTransform>();
 
         if (rb == null)
             rb = gameObject.AddComponent<Rigidbody>();
@@ -60,36 +65,43 @@ public class Crystal : NetworkBehaviour
         holderClientId.OnValueChanged += OnHolderChanged;
 
         ApplyHeldState();
+
+        if (isHeld.Value)
+            FindHolderCollector();
     }
 
     public override void OnNetworkDespawn()
     {
         isHeld.OnValueChanged -= OnHeldChanged;
         holderClientId.OnValueChanged -= OnHolderChanged;
+
+        holderCollector = null;
     }
 
     private void Update()
     {
-        if (!IsClient || !isHeld.Value ||
-            NetworkManager.Singleton == null)
+        if (!IsSpawned || !IsClient || !isHeld.Value)
             return;
 
-        if (NetworkManager.Singleton.LocalClientId != holderClientId.Value)
-            return;
-
-        if (localCollector == null)
-            FindLocalCollector();
-
-        if (localCollector == null)
-            return;
-
-        Transform point = localCollector.GetHoldPoint();
-
-        if (point != null)
+        if (holderCollector == null ||
+            !holderCollector.IsSpawned ||
+            holderCollector.OwnerClientId != holderClientId.Value)
         {
-            transform.position = point.position;
-            transform.rotation = point.rotation;
+            FindHolderCollector();
         }
+
+        if (holderCollector == null)
+            return;
+
+        Transform point = holderCollector.GetHoldPoint();
+
+        if (point == null)
+            return;
+
+        transform.SetPositionAndRotation(
+            point.position,
+            point.rotation
+        );
     }
 
     public bool PickupServer(
@@ -118,6 +130,7 @@ public class Crystal : NetworkBehaviour
         isHeld.Value = true;
 
         ApplyHeldState();
+        FindHolderCollector();
 
         NotifyPickupClientRpc(
             clientId,
@@ -136,36 +149,28 @@ public class Crystal : NetworkBehaviour
             NetworkManager.Singleton.LocalClientId != clientId)
             return;
 
-        FindLocalCollector(playerNetworkObjectId);
+        FindHolderCollector(playerNetworkObjectId);
 
-        if (localCollector == null)
-        {
-            Debug.LogError("[CRYSTAL] Collector não encontrado.");
-            return;
-        }
-
-        localCollector.SetHeldCrystal(this);
-
-        Transform point = localCollector.GetHoldPoint();
-
-        if (point != null)
-        {
-            transform.position = point.position;
-            transform.rotation = point.rotation;
-        }
-
-        ApplyHeldState();
+        if (holderCollector != null)
+            holderCollector.SetHeldCrystal(this);
     }
 
     private void OnHeldChanged(bool previous, bool current)
     {
         ApplyHeldState();
+
+        if (current)
+            FindHolderCollector();
+        else
+            holderCollector = null;
     }
 
     private void OnHolderChanged(ulong previous, ulong current)
     {
-        if (current == ulong.MaxValue)
-            localCollector = null;
+        holderCollector = null;
+
+        if (current != ulong.MaxValue && isHeld.Value)
+            FindHolderCollector();
     }
 
     private void ApplyHeldState()
@@ -183,69 +188,68 @@ public class Crystal : NetworkBehaviour
             }
         }
 
+        // Enquanto equipada, cada cliente controla a posição
+        // visual localmente, usando o HoldPoint do jogador.
+        if (networkTransform != null)
+            networkTransform.enabled = !held;
+
         if (colliders == null)
             return;
 
         foreach (Collider col in colliders)
         {
-            if (col == null)
-                continue;
-
-            if (attackColliders.Contains(col))
+            if (col == null || attackColliders.Contains(col))
                 continue;
 
             col.enabled = !held;
         }
     }
 
-    private void FindLocalCollector(
+    private void FindHolderCollector(
         ulong playerNetworkObjectId = ulong.MaxValue)
     {
-        localCollector = null;
+        holderCollector = null;
 
-        if (NetworkManager.Singleton == null)
+        if (NetworkManager.Singleton == null ||
+            NetworkManager.Singleton.SpawnManager == null)
             return;
 
-        if (playerNetworkObjectId != ulong.MaxValue &&
-            NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(
-                playerNetworkObjectId,
-                out NetworkObject playerObject))
-        {
-            localCollector =
-                playerObject.GetComponentInChildren<CrystalCollector>(true);
+        var spawnedObjects =
+            NetworkManager.Singleton.SpawnManager.SpawnedObjects;
 
-            if (localCollector != null)
+        // Primeiro tenta encontrar pelo NetworkObjectId recebido.
+        if (playerNetworkObjectId != ulong.MaxValue &&
+            spawnedObjects.TryGetValue(
+                playerNetworkObjectId,
+                out NetworkObject specificPlayer))
+        {
+            CrystalCollector collector =
+                specificPlayer.GetComponentInChildren<CrystalCollector>(true);
+
+            if (collector != null &&
+                collector.OwnerClientId == holderClientId.Value)
+            {
+                holderCollector = collector;
                 return;
+            }
         }
 
-        foreach (NetworkClient client in
-                 NetworkManager.Singleton.ConnectedClientsList)
+        // Procura o jogador que possui o Crystal em cada cliente.
+        foreach (NetworkObject playerObject in spawnedObjects.Values)
         {
-            if (client.ClientId != NetworkManager.Singleton.LocalClientId)
+            if (playerObject == null ||
+                !playerObject.IsSpawned ||
+                playerObject.OwnerClientId != holderClientId.Value)
                 continue;
 
-            if (client.PlayerObject != null)
-            {
-                localCollector =
-                    client.PlayerObject.GetComponentInChildren<CrystalCollector>(true);
+            CrystalCollector collector =
+                playerObject.GetComponentInChildren<CrystalCollector>(true);
 
-                if (localCollector != null)
-                    return;
-            }
-        }
+            if (collector == null)
+                continue;
 
-        foreach (CrystalCollector collector in
-                 FindObjectsByType<CrystalCollector>(
-                     FindObjectsSortMode.None))
-        {
-            NetworkObject obj =
-                collector.GetComponentInParent<NetworkObject>();
-
-            if (obj != null && obj.IsOwner)
-            {
-                localCollector = collector;
-                return;
-            }
+            holderCollector = collector;
+            return;
         }
     }
 }

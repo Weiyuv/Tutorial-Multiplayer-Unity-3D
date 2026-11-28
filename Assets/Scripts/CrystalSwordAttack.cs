@@ -1,4 +1,5 @@
 
+using System;
 using System.Collections;
 using Unity.Netcode;
 using Unity.Netcode.Components;
@@ -8,6 +9,8 @@ using UnityEngine.InputSystem;
 [RequireComponent(typeof(NetworkObject))]
 public class CrystalSwordAttack : NetworkBehaviour
 {
+    public event Action<CrystalSwordAttack> AttackStarted;
+
     [Header("Animação")]
     [SerializeField] private Animator animator;
     [SerializeField] private NetworkAnimator networkAnimator;
@@ -113,9 +116,18 @@ public class CrystalSwordAttack : NetworkBehaviour
         else if (animator != null)
             animator.SetTrigger(attackTrigger);
 
+        // Só avisa os clientes depois que o servidor aceitou o ataque.
+        AttackStartedClientRpc();
+
         attackCoroutine = StartCoroutine(
             AttackRoutine(crystal, swordDamage)
         );
+    }
+
+    [ClientRpc]
+    private void AttackStartedClientRpc()
+    {
+        AttackStarted?.Invoke(this);
     }
 
     private IEnumerator AttackRoutine(
@@ -133,7 +145,6 @@ public class CrystalSwordAttack : NetworkBehaviour
             yield break;
         }
 
-        // Ativa o collider e permite causar dano.
         swordDamage.SetAttacking(true);
 
         yield return new WaitForSeconds(hitboxActiveTime);

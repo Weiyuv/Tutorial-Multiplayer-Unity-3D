@@ -16,57 +16,84 @@ public class CrystalCollector : NetworkBehaviour
     private Crystal heldCrystal;
     private bool pickupPending;
 
+    private void Awake()
+    {
+        if (animator == null)
+            animator = GetComponentInChildren<Animator>();
+
+        if (holdPoint == null)
+        {
+            Transform found = transform.Find("HoldPoint");
+
+            if (found != null)
+                holdPoint = found;
+        }
+    }
+
     private void Update()
     {
-        if (!IsOwner)
-            return;
-
+        UpdateHeldCrystal();
         UpdateWeaponAnimation();
+
+        if (!IsSpawned || !IsOwner)
+            return;
 
         if (Keyboard.current == null ||
             !Keyboard.current.eKey.wasPressedThisFrame)
             return;
 
-        Debug.Log("[COLLECTOR] Tecla E pressionada.");
-
         if (pickupPending)
-        {
-            Debug.Log("[COLLECTOR] Coleta já está sendo processada.");
             return;
-        }
 
-        if (heldCrystal != null && heldCrystal.IsHeld)
-        {
-            Debug.Log("[COLLECTOR] Você já está segurando uma espada.");
+        if (heldCrystal != null &&
+            heldCrystal.IsSpawned &&
+            heldCrystal.IsHeld &&
+            heldCrystal.HolderClientId == OwnerClientId)
             return;
-        }
 
         if (NetworkManager.Singleton == null ||
             !NetworkManager.Singleton.IsListening)
-        {
-            Debug.LogError("[COLLECTOR] Netcode não está ativo.");
             return;
-        }
 
         Crystal crystal = FindClosestCrystal();
 
-        if (crystal == null)
-        {
-            Debug.LogWarning("[COLLECTOR] Nenhuma espada próxima encontrada.");
+        if (crystal == null || !crystal.IsSpawned)
             return;
-        }
-
-        if (!crystal.IsSpawned)
-        {
-            Debug.LogWarning("[COLLECTOR] Espada não spawnada na rede.");
-            return;
-        }
 
         pickupPending = true;
 
-        Debug.Log("[COLLECTOR] Solicitando coleta: " + crystal.name);
-
         CollectCrystalServerRpc(crystal.NetworkObjectId);
+    }
+
+    private void UpdateHeldCrystal()
+    {
+        if (!IsSpawned || NetworkManager.Singleton == null)
+        {
+            heldCrystal = null;
+            return;
+        }
+
+        if (heldCrystal != null &&
+            heldCrystal.IsSpawned &&
+            heldCrystal.IsHeld &&
+            heldCrystal.HolderClientId == OwnerClientId)
+            return;
+
+        heldCrystal = null;
+
+        foreach (Crystal crystal in FindObjectsByType<Crystal>(
+                     FindObjectsSortMode.None))
+        {
+            if (crystal == null || !crystal.IsSpawned)
+                continue;
+
+            if (!crystal.IsHeld ||
+                crystal.HolderClientId != OwnerClientId)
+                continue;
+
+            heldCrystal = crystal;
+            break;
+        }
     }
 
     private void UpdateWeaponAnimation()
@@ -74,7 +101,11 @@ public class CrystalCollector : NetworkBehaviour
         if (animator == null)
             return;
 
-        bool hasWeapon = heldCrystal != null && heldCrystal.IsHeld;
+        bool hasWeapon =
+            heldCrystal != null &&
+            heldCrystal.IsSpawned &&
+            heldCrystal.IsHeld &&
+            heldCrystal.HolderClientId == OwnerClientId;
 
         animator.SetBool(hasWeaponParameter, hasWeapon);
     }
@@ -89,17 +120,14 @@ public class CrystalCollector : NetworkBehaviour
 
         foreach (Crystal crystal in crystals)
         {
-            if (crystal == null || !crystal.IsSpawned || crystal.IsHeld)
+            if (crystal == null ||
+                !crystal.IsSpawned ||
+                crystal.IsHeld)
                 continue;
 
             float distance = Vector3.Distance(
                 transform.position,
                 crystal.transform.position
-            );
-
-            Debug.Log(
-                "[COLLECTOR] " + crystal.name +
-                " | Distância: " + distance.ToString("F2")
             );
 
             if (distance <= closestDistance)
@@ -119,28 +147,13 @@ public class CrystalCollector : NetworkBehaviour
     {
         ulong clientId = rpcParams.Receive.SenderClientId;
 
-        Debug.Log("[COLLECTOR] Servidor recebeu pedido de coleta.");
-
         NetworkObject playerNetworkObject =
             GetComponent<NetworkObject>();
 
         if (playerNetworkObject == null ||
-            !playerNetworkObject.IsSpawned)
+            !playerNetworkObject.IsSpawned ||
+            playerNetworkObject.OwnerClientId != clientId)
         {
-            Debug.LogError(
-                "[COLLECTOR] RECUSA: PLAYER SEM NETWORKOBJECT SPAWNADO."
-            );
-
-            PickupResultClientRpc(false, clientId);
-            return;
-        }
-
-        if (playerNetworkObject.OwnerClientId != clientId)
-        {
-            Debug.LogWarning(
-                "[COLLECTOR] RECUSA: PROPRIETÁRIO INCORRETO."
-            );
-
             PickupResultClientRpc(false, clientId);
             return;
         }
@@ -149,10 +162,6 @@ public class CrystalCollector : NetworkBehaviour
             crystalId,
             out NetworkObject crystalObject))
         {
-            Debug.LogWarning(
-                "[COLLECTOR] RECUSA: ESPADA NÃO ENCONTRADA."
-            );
-
             PickupResultClientRpc(false, clientId);
             return;
         }
@@ -161,10 +170,6 @@ public class CrystalCollector : NetworkBehaviour
 
         if (crystal == null)
         {
-            Debug.LogWarning(
-                "[COLLECTOR] RECUSA: COMPONENTE CRYSTAL AUSENTE."
-            );
-
             PickupResultClientRpc(false, clientId);
             return;
         }
@@ -175,19 +180,7 @@ public class CrystalCollector : NetworkBehaviour
             collectDistance
         );
 
-        if (!success)
-        {
-            Debug.LogWarning(
-                "[COLLECTOR] RECUSA: CRYSTAL NÃO ACEITOU A COLETA."
-            );
-
-            PickupResultClientRpc(false, clientId);
-            return;
-        }
-
-        Debug.Log("[COLLECTOR] Servidor confirmou a coleta.");
-
-        PickupResultClientRpc(true, clientId);
+        PickupResultClientRpc(success, clientId);
     }
 
     [ClientRpc]
@@ -202,15 +195,7 @@ public class CrystalCollector : NetworkBehaviour
         pickupPending = false;
 
         if (!success)
-        {
-            Debug.LogWarning(
-                "[COLLECTOR] O servidor recusou a coleta."
-            );
-
-            return;
-        }
-
-        Debug.Log("[COLLECTOR] Coleta confirmada pelo servidor.");
+            Debug.LogWarning("[COLLECTOR] O servidor recusou a coleta.");
     }
 
     public void SetHeldCrystal(Crystal crystal)
@@ -236,17 +221,6 @@ public class CrystalCollector : NetworkBehaviour
 
     public Transform GetHoldPoint()
     {
-        if (holdPoint != null)
-            return holdPoint;
-
-        holdPoint = transform.Find("HoldPoint");
-
-        if (holdPoint != null)
-            return holdPoint;
-
-        if (Camera.main != null)
-            return Camera.main.transform;
-
-        return transform;
+        return holdPoint;
     }
 }
