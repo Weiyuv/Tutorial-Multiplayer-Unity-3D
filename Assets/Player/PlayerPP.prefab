@@ -522,7 +522,7 @@ MonoBehaviour:
   flashColor: {r: 1, g: 0, b: 0, a: 1}
   flashCount: 1
   flashInterval: 0.08
-  enemyDespawnDelay: 3
+  enemyDespawnDelay: 30000
   hidePlayerOnDeath: 1
   disableOnDeath: []
 --- !u!114 &3988641362054616312

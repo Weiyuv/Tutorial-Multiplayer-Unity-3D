@@ -100,8 +100,11 @@ public class HUDController : MonoBehaviour
 
     private void Update()
     {
-        if (localPlayerHealth == null)
+        if (localPlayerHealth == null ||
+            !localPlayerHealth.IsSpawned)
+        {
             TryConnectPlayerHealth();
+        }
 
         if (playerCamera == null)
             playerCamera = Camera.main;
@@ -112,17 +115,18 @@ public class HUDController : MonoBehaviour
 
     private void TryConnectPlayerHealth()
     {
-        if (NetworkManager.Singleton == null)
+        NetworkManager networkManager = NetworkManager.Singleton;
+
+        if (networkManager == null ||
+            !networkManager.IsClient ||
+            !networkManager.IsListening)
             return;
 
-        if (!NetworkManager.Singleton.IsClient)
-            return;
-
-        if (NetworkManager.Singleton.LocalClient == null)
+        if (networkManager.LocalClient == null)
             return;
 
         NetworkObject playerObject =
-            NetworkManager.Singleton.LocalClient.PlayerObject;
+            networkManager.LocalClient.PlayerObject;
 
         if (playerObject == null)
             return;
@@ -130,13 +134,8 @@ public class HUDController : MonoBehaviour
         MechaHealth health =
             playerObject.GetComponent<MechaHealth>();
 
-        if (health == null)
-        {
-            Debug.LogError(
-                "[HUD] MechaHealth nao encontrado no PlayerObject."
-            );
+        if (health == null || !health.IsSpawned)
             return;
-        }
 
         if (localPlayerHealth == health)
             return;
@@ -144,9 +143,9 @@ public class HUDController : MonoBehaviour
         DisconnectPlayerHealth();
 
         localPlayerHealth = health;
-
         localPlayerHealth.HealthChanged += OnPlayerHealthChanged;
 
+        // Atualiza imediatamente usando a vida atual e a vida máxima.
         SetPlayerHealth(
             localPlayerHealth.CurrentHealth,
             localPlayerHealth.MaxHealth
@@ -164,11 +163,18 @@ public class HUDController : MonoBehaviour
         localPlayerHealth = null;
     }
 
+    // O evento envia previous e current, nessa ordem.
     private void OnPlayerHealthChanged(
-        float currentHealth,
-        float maxHealth)
+        float previous,
+        float current)
     {
-        SetPlayerHealth(currentHealth, maxHealth);
+        if (localPlayerHealth == null)
+            return;
+
+        SetPlayerHealth(
+            current,
+            localPlayerHealth.MaxHealth
+        );
     }
 
     private void UpdateEnemyTarget()

@@ -419,7 +419,7 @@ MonoBehaviour:
   crowdPrefabs:
   - {fileID: 2601548947669492112, guid: 7694440237f3b7f46ae7bbab8cde4541, type: 3}
   - {fileID: 3236097230369999365, guid: d671f8aa135b76d4ca8c24e6ac5e9713, type: 3}
-  spectatorCount: 1500
+  spectatorCount: 750
   minimumSpacing: 1.2
   attemptsPerFrame: 100
   edgeMargin: 0.2

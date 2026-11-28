@@ -29,7 +29,6 @@ public class MechaHealth : NetworkBehaviour
 
     [Header("Player Death")]
     [SerializeField] private bool hidePlayerOnDeath = true;
-
     [SerializeField] private Behaviour[] disableOnDeath;
 
     private readonly NetworkVariable<float> currentHealth =
@@ -39,14 +38,9 @@ public class MechaHealth : NetworkBehaviour
             NetworkVariableWritePermission.Server
         );
 
-    private readonly List<Renderer> playerRenderers =
-        new List<Renderer>();
-
-    private readonly List<Collider> playerColliders =
-        new List<Collider>();
-
-    private readonly List<Collider> enemyColliders =
-        new List<Collider>();
+    private readonly List<Renderer> playerRenderers = new();
+    private readonly List<Collider> playerColliders = new();
+    private readonly List<Collider> enemyColliders = new();
 
     private class RendererFlashData
     {
@@ -55,11 +49,9 @@ public class MechaHealth : NetworkBehaviour
         public MaterialPropertyBlock originalBlock;
         public MaterialPropertyBlock flashBlock;
         public string colorProperty;
-        public Color originalColor;
     }
 
-    private readonly List<RendererFlashData> flashData =
-        new List<RendererFlashData>();
+    private readonly List<RendererFlashData> flashData = new();
 
     private Coroutine flashCoroutine;
 
@@ -109,13 +101,13 @@ public class MechaHealth : NetworkBehaviour
         if (CompareTag("Player"))
             CachePlayerComponents();
 
+        // Inicializa a HUD sem simular dano.
         HealthChanged?.Invoke(CurrentHealth, CurrentHealth);
     }
 
     public override void OnNetworkDespawn()
     {
         currentHealth.OnValueChanged -= OnHealthChanged;
-
         StopDamageFlash();
     }
 
@@ -139,13 +131,9 @@ public class MechaHealth : NetworkBehaviour
             return;
 
         if (networkAnimator != null)
-        {
             networkAnimator.SetTrigger(triggerName);
-        }
         else if (animator != null)
-        {
             animator.SetTrigger(triggerName);
-        }
     }
 
     public void TakeDamageServer(float damage)
@@ -195,7 +183,6 @@ public class MechaHealth : NetworkBehaviour
     private void StartDamageFlash()
     {
         StopDamageFlash();
-
         flashCoroutine = StartCoroutine(DamageFlashRoutine());
     }
 
@@ -235,20 +222,12 @@ public class MechaHealth : NetworkBehaviour
                     renderer = rend,
                     materialIndex = i,
                     colorProperty = colorProperty,
-                    originalColor = material.GetColor(colorProperty),
                     originalBlock = new MaterialPropertyBlock(),
                     flashBlock = new MaterialPropertyBlock()
                 };
 
-                rend.GetPropertyBlock(
-                    data.originalBlock,
-                    i
-                );
-
-                rend.GetPropertyBlock(
-                    data.flashBlock,
-                    i
-                );
+                rend.GetPropertyBlock(data.originalBlock, i);
+                rend.GetPropertyBlock(data.flashBlock, i);
 
                 flashData.Add(data);
             }
@@ -258,18 +237,12 @@ public class MechaHealth : NetworkBehaviour
         {
             ApplyFlashColor();
 
-            yield return new WaitForSecondsRealtime(
-                flashInterval
-            );
+            yield return new WaitForSecondsRealtime(flashInterval);
 
             RestoreFlashColor();
 
             if (i < flashCount - 1)
-            {
-                yield return new WaitForSecondsRealtime(
-                    flashInterval
-                );
-            }
+                yield return new WaitForSecondsRealtime(flashInterval);
         }
 
         RestoreFlashColor();
@@ -336,6 +309,7 @@ public class MechaHealth : NetworkBehaviour
 
     private void OnHealthChanged(float previous, float current)
     {
+        // Mantém o contrato previous, current para o áudio.
         HealthChanged?.Invoke(previous, current);
 
         if (previous > 0f && current <= 0f)
@@ -377,11 +351,8 @@ public class MechaHealth : NetworkBehaviour
     private void HandleEnemyDeathServer()
     {
         StopEnemyMovement();
-
         DisableEnemyCollidersClientRpc();
-
         DisableDeathComponents();
-
         PlayAnimationServer(deathTrigger);
 
         StartCoroutine(DespawnEnemyAfterAnimation());

@@ -155,7 +155,8 @@ public class MatchAudioManager : MonoBehaviour
 
     private void ScanObjects()
     {
-        MechaHealth[] healthObjects = FindObjectsByType<MechaHealth>(FindObjectsSortMode.None);
+        MechaHealth[] healthObjects =
+            FindObjectsByType<MechaHealth>(FindObjectsSortMode.None);
 
         foreach (MechaHealth health in healthObjects)
         {
@@ -163,7 +164,8 @@ public class MatchAudioManager : MonoBehaviour
                 RegisterHealth(health);
         }
 
-        MechaMovement[] movements = FindObjectsByType<MechaMovement>(FindObjectsSortMode.None);
+        MechaMovement[] movements =
+            FindObjectsByType<MechaMovement>(FindObjectsSortMode.None);
 
         foreach (MechaMovement movement in movements)
         {
@@ -171,7 +173,8 @@ public class MatchAudioManager : MonoBehaviour
                 dashStates.Add(movement, movement.IsDashing);
         }
 
-        CrystalSwordAttack[] attacks = FindObjectsByType<CrystalSwordAttack>(FindObjectsSortMode.None);
+        CrystalSwordAttack[] attacks =
+            FindObjectsByType<CrystalSwordAttack>(FindObjectsSortMode.None);
 
         foreach (CrystalSwordAttack attack in attacks)
         {
@@ -202,7 +205,10 @@ public class MatchAudioManager : MonoBehaviour
         registeredHealth.Add(health, registration);
     }
 
-    private void HandleHealthChanged(MechaHealth health, float previous, float current)
+    private void HandleHealthChanged(
+        MechaHealth health,
+        float previous,
+        float current)
     {
         if (health == null || !health.CompareTag("Enemy"))
             return;
@@ -353,7 +359,10 @@ public class MatchAudioManager : MonoBehaviour
         StartCoroutine(PlayDelayedCoroutine(clip, volume, delay));
     }
 
-    private IEnumerator PlayDelayedCoroutine(AudioClip clip, float volume, float delay)
+    private IEnumerator PlayDelayedCoroutine(
+        AudioClip clip,
+        float volume,
+        float delay)
     {
         yield return new WaitForSecondsRealtime(delay);
 
