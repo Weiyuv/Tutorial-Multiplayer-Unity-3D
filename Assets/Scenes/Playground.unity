@@ -645,7 +645,7 @@ MonoBehaviour:
   hitSound: {fileID: 0}
   hitVolume: 1
   hitDelay: 0
-  enemyHitSound: {fileID: 8300000, guid: 86ed52e51b2739845a82c65586d27d58, type: 3}
+  enemyHitSound: {fileID: 8300000, guid: e093dc74342110a449007f7b81904076, type: 3}
   enemyHitVolume: 0.2
   enemyHitDelay: 0
   scanInterval: 0.5
@@ -6058,7 +6058,7 @@ Light:
   m_InnerSpotAngle: 21.80208
   m_CookieSize2D: {x: 10, y: 10}
   m_Shadows:
-    m_Type: 2
+    m_Type: 1
     m_Resolution: 2
     m_CustomResolution: -1
     m_Strength: 1
