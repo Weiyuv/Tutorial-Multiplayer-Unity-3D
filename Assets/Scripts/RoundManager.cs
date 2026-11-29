@@ -1,4 +1,3 @@
-
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -137,9 +136,12 @@ public class RoundManager : NetworkBehaviour
             int round = CurrentRound.Value + 1;
             CurrentRound.Value = round;
 
-            int enemyCount = enemiesPerRound[round - 1];
+            int playerCount = NetworkManager.Singleton.ConnectedClientsList.Count;
+            playerCount = Mathf.Max(1, playerCount);
 
-            Debug.Log("Iniciando Round " + round + " com " + enemyCount + " inimigos.");
+            int enemyCount = enemiesPerRound[round - 1] * playerCount;
+
+            Debug.Log("Iniciando Round " + round + " com " + enemyCount + " inimigos para " + playerCount + " jogadores.");
 
             for (int i = 0; i < enemyCount; i++)
             {

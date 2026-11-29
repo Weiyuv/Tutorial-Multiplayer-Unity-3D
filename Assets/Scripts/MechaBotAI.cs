@@ -17,7 +17,6 @@ public class MechaBotAI : NetworkBehaviour
 
     [Header("Stun")]
     [SerializeField, Min(0.1f)] private float stunDuration = 1.2f;
-    [SerializeField] private string stunParameter = "Stunned";
 
     private bool isStunned;
     private Coroutine stunCoroutine;
@@ -156,6 +155,15 @@ public class MechaBotAI : NetworkBehaviour
         if (agent == null || !agent.enabled || !agent.isOnNavMesh)
             return;
 
+        MechaHealth ownHealth = GetComponent<MechaHealth>();
+
+        if (ownHealth != null && ownHealth.IsDead)
+        {
+            CancelAttack();
+            StopMovement();
+            return;
+        }
+
         if (Time.time >= nextTargetUpdate)
         {
             FindTarget();
@@ -203,6 +211,11 @@ public class MechaBotAI : NetworkBehaviour
         if (!IsServer || !IsSpawned || duration <= 0f)
             return;
 
+        MechaHealth health = GetComponent<MechaHealth>();
+
+        if (health != null && health.IsDead)
+            return;
+
         if (stunCoroutine != null)
         {
             StopCoroutine(stunCoroutine);
@@ -223,18 +236,14 @@ public class MechaBotAI : NetworkBehaviour
             animator.SetFloat(speedParameter, 0f);
             animator.SetFloat(strafeXParameter, 0f);
             animator.SetFloat(strafeYParameter, 0f);
-            animator.SetBool(stunParameter, true);
         }
-
-        if (networkAnimator != null)
-            networkAnimator.SetTrigger("Stun");
 
         stunCoroutine = StartCoroutine(StunRoutine(duration));
 
         Debug.Log("[MECHA BOT] Atordoado por " + duration + " segundos.");
     }
 
-    private void CancelAttack()
+    public void CancelAttack()
     {
         if (attackCoroutine != null)
         {
@@ -244,8 +253,15 @@ public class MechaBotAI : NetworkBehaviour
 
         isAttacking = false;
 
+        if (animator != null)
+            animator.ResetTrigger("Attack");
+
         if (agent != null && agent.enabled && agent.isOnNavMesh)
+        {
             agent.isStopped = true;
+            agent.ResetPath();
+            agent.velocity = Vector3.zero;
+        }
     }
 
     private IEnumerator StunRoutine(float duration)
@@ -263,9 +279,6 @@ public class MechaBotAI : NetworkBehaviour
             yield break;
 
         isStunned = false;
-
-        if (animator != null)
-            animator.SetBool(stunParameter, false);
 
         if (agent != null && agent.enabled && agent.isOnNavMesh)
             agent.isStopped = false;
@@ -591,6 +604,14 @@ public class MechaBotAI : NetworkBehaviour
 
     private IEnumerator AttackRoutine()
     {
+        MechaHealth ownHealth = GetComponent<MechaHealth>();
+
+        if (isStunned || !IsSpawned || (ownHealth != null && ownHealth.IsDead))
+        {
+            attackCoroutine = null;
+            yield break;
+        }
+
         isAttacking = true;
         nextAttackTime = Time.time + configuredCooldown;
 
@@ -603,9 +624,12 @@ public class MechaBotAI : NetworkBehaviour
 
         yield return new WaitForSeconds(attackStartDelay);
 
-        // Verifica se o ataque foi cancelado antes de causar dano.
-        if (isStunned || !IsSpawned)
+        if (isStunned || !IsSpawned || (ownHealth != null && ownHealth.IsDead))
+        {
+            attackCoroutine = null;
+            isAttacking = false;
             yield break;
+        }
 
         if (currentTarget != null &&
             targetHealth != null &&
@@ -623,16 +647,25 @@ public class MechaBotAI : NetworkBehaviour
 
             if (distance <= attackRange + 0.5f && angle <= attackAngle)
             {
-                // Última validação antes de aplicar dano.
-                if (!isStunned && targetHealth != null && !targetHealth.IsDead)
+                if (!isStunned &&
+                    IsSpawned &&
+                    (ownHealth == null || !ownHealth.IsDead) &&
+                    targetHealth != null &&
+                    !targetHealth.IsDead)
+                {
                     targetHealth.TakeDamageServer(attackDamage);
+                }
             }
         }
 
         yield return new WaitForSeconds(Mathf.Max(0f, attackRecovery));
 
-        if (isStunned || !IsSpawned)
+        if (isStunned || !IsSpawned || (ownHealth != null && ownHealth.IsDead))
+        {
+            attackCoroutine = null;
+            isAttacking = false;
             yield break;
+        }
 
         isAttacking = false;
         attackCoroutine = null;

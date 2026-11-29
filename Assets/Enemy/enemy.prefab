@@ -218,7 +218,7 @@ MonoBehaviour:
   flashColor: {r: 1, g: 0, b: 0, a: 1}
   flashCount: 1
   flashInterval: 0.08
-  enemyDespawnDelay: 30000
+  enemyDespawnDelay: 300000
   hidePlayerOnDeath: 0
   disableOnDeath: []
 --- !u!195 &1426172491220393718
@@ -265,13 +265,13 @@ MonoBehaviour:
   strafeXParameter: MoveX
   strafeYParameter: MoveY
   animationDampTime: 0.1
-  attackRange: 1.4
+  attackRange: 1.55
   attackDamage: 5
   attackCooldown: 0.9
   attackStartDelay: 0.4
   attackRecovery: 0.5
   rotationSpeed: 20
-  attackAngle: 45
+  attackAngle: 65
   maxSimultaneousAttackers: 100
   targetUpdateInterval: 0.3
   predictionTime: 0.5

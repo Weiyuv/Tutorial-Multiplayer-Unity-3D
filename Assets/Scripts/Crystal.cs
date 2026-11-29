@@ -179,17 +179,15 @@ public class Crystal : NetworkBehaviour
 
         if (rb != null)
         {
-            rb.isKinematic = held;
-
-            if (held)
+            if (held && !rb.isKinematic)
             {
                 rb.linearVelocity = Vector3.zero;
                 rb.angularVelocity = Vector3.zero;
             }
+
+            rb.isKinematic = held;
         }
 
-        // Enquanto equipada, cada cliente controla a posição
-        // visual localmente, usando o HoldPoint do jogador.
         if (networkTransform != null)
             networkTransform.enabled = !held;
 
@@ -217,7 +215,6 @@ public class Crystal : NetworkBehaviour
         var spawnedObjects =
             NetworkManager.Singleton.SpawnManager.SpawnedObjects;
 
-        // Primeiro tenta encontrar pelo NetworkObjectId recebido.
         if (playerNetworkObjectId != ulong.MaxValue &&
             spawnedObjects.TryGetValue(
                 playerNetworkObjectId,
@@ -234,7 +231,6 @@ public class Crystal : NetworkBehaviour
             }
         }
 
-        // Procura o jogador que possui o Crystal em cada cliente.
         foreach (NetworkObject playerObject in spawnedObjects.Values)
         {
             if (playerObject == null ||
