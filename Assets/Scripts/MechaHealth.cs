@@ -13,6 +13,8 @@ public class MechaHealth : NetworkBehaviour
     [Header("Health")]
     [SerializeField, Min(1f)] private float maxHealth = 100f;
 
+    private float initialHealthBeforeSpawn = -1f;
+
     [Header("Animations")]
     [SerializeField] private Animator animator;
     [SerializeField] private NetworkAnimator networkAnimator;
@@ -55,19 +57,30 @@ public class MechaHealth : NetworkBehaviour
 
     private Coroutine flashCoroutine;
 
-    private Vector3 spawnPosition;
-    private Quaternion spawnRotation;
-
-    private bool hasSpawnPosition;
     private bool deathHandled;
     private bool playerDisabled;
 
     public float CurrentHealth => currentHealth.Value;
     public float MaxHealth => maxHealth;
     public bool IsDead => CurrentHealth <= 0f;
+    public bool CanAct => !IsDead && !playerDisabled;
 
     public event Action<float, float> HealthChanged;
     public event Action Death;
+
+    public void SetInitialHealthBeforeSpawn(float value)
+    {
+        if (NetworkObject != null && NetworkObject.IsSpawned)
+        {
+            Debug.LogWarning(
+                "[MECHA] Não é possível configurar a vida depois do Spawn."
+            );
+
+            return;
+        }
+
+        initialHealthBeforeSpawn = Mathf.Clamp(value, 1f, maxHealth);
+    }
 
     private void Awake()
     {
@@ -90,19 +103,27 @@ public class MechaHealth : NetworkBehaviour
 
         if (IsServer)
         {
-            spawnPosition = transform.position;
-            spawnRotation = transform.rotation;
-            hasSpawnPosition = true;
-
             deathHandled = false;
-            currentHealth.Value = maxHealth;
+            playerDisabled = false;
+
+            currentHealth.Value = initialHealthBeforeSpawn > 0f
+                ? initialHealthBeforeSpawn
+                : maxHealth;
+
+            initialHealthBeforeSpawn = -1f;
+
+            Debug.Log(
+                $"[MECHA] {name} iniciou com {currentHealth.Value}/{maxHealth} HP."
+            );
         }
 
         if (CompareTag("Player"))
             CachePlayerComponents();
 
-        // Inicializa a HUD sem simular dano.
         HealthChanged?.Invoke(CurrentHealth, CurrentHealth);
+
+        if (CompareTag("Player") && IsDead)
+            DisablePlayerLocally();
     }
 
     public override void OnNetworkDespawn()
@@ -309,19 +330,16 @@ public class MechaHealth : NetworkBehaviour
 
     private void OnHealthChanged(float previous, float current)
     {
-        // Mantém o contrato previous, current para o áudio.
         HealthChanged?.Invoke(previous, current);
 
         if (previous > 0f && current <= 0f)
             Death?.Invoke();
 
-        if (CompareTag("Player"))
-        {
-            if (current <= 0f)
-                DisablePlayerLocally();
-            else if (previous <= 0f && current > 0f)
-                EnablePlayerLocally();
-        }
+        if (!CompareTag("Player"))
+            return;
+
+        if (current <= 0f)
+            DisablePlayerLocally();
     }
 
     private void HandleDeathServer()
@@ -411,6 +429,10 @@ public class MechaHealth : NetworkBehaviour
                 continue;
 
             component.enabled = false;
+
+            Debug.Log(
+                $"[MECHA] Desativado ao morrer: {component.GetType().Name}"
+            );
         }
     }
 
@@ -427,6 +449,8 @@ public class MechaHealth : NetworkBehaviour
 
     private void HandlePlayerDeathServer()
     {
+        PlayAnimationServer(deathTrigger);
+
         DisablePlayerClientRpc();
 
         ShowRespawnScreenClientRpc(
@@ -466,49 +490,8 @@ public class MechaHealth : NetworkBehaviour
             characterController.enabled = false;
 
         DisableDeathComponents();
-    }
 
-    private void EnablePlayerLocally()
-    {
-        if (!playerDisabled)
-            return;
-
-        playerDisabled = false;
-
-        if (hidePlayerOnDeath)
-        {
-            foreach (Renderer playerRenderer in playerRenderers)
-            {
-                if (playerRenderer != null)
-                    playerRenderer.enabled = true;
-            }
-        }
-
-        foreach (Collider playerCollider in playerColliders)
-        {
-            if (playerCollider != null)
-                playerCollider.enabled = true;
-        }
-
-        if (disableOnDeath != null)
-        {
-            foreach (Behaviour component in disableOnDeath)
-            {
-                if (component == null ||
-                    component == this ||
-                    component == animator ||
-                    component == networkAnimator)
-                    continue;
-
-                component.enabled = true;
-            }
-        }
-
-        CharacterController characterController =
-            GetComponent<CharacterController>();
-
-        if (characterController != null)
-            characterController.enabled = true;
+        Debug.Log($"[MECHA] Controles bloqueados: {name}");
     }
 
     [ClientRpc]
@@ -516,48 +499,6 @@ public class MechaHealth : NetworkBehaviour
     {
         if (CompareTag("Player"))
             DisablePlayerLocally();
-    }
-
-    public void RequestRespawn()
-    {
-        if (!IsOwner || !IsSpawned)
-            return;
-
-        RequestRespawnServerRpc();
-    }
-
-    [ServerRpc]
-    private void RequestRespawnServerRpc(
-        ServerRpcParams rpcParams = default)
-    {
-        if (rpcParams.Receive.SenderClientId != OwnerClientId)
-            return;
-
-        if (!CompareTag("Player"))
-            return;
-
-        if (!deathHandled || !IsDead || !hasSpawnPosition)
-            return;
-
-        RespawnPlayerServer();
-    }
-
-    private void RespawnPlayerServer()
-    {
-        if (!IsServer)
-            return;
-
-        transform.SetPositionAndRotation(
-            spawnPosition,
-            spawnRotation
-        );
-
-        currentHealth.Value = maxHealth;
-        deathHandled = false;
-
-        RespawnedClientRpc(
-            CreateOwnerClientRpcParams()
-        );
     }
 
     private ClientRpcParams CreateOwnerClientRpcParams()
@@ -585,30 +526,14 @@ public class MechaHealth : NetworkBehaviour
             FindFirstObjectByType<RespawnScreen>();
 
         if (screen != null)
+        {
             screen.Show();
+        }
         else
+        {
             Debug.LogError(
                 "[RESPAWN] RespawnScreen não encontrado na cena."
             );
-    }
-
-    [ClientRpc]
-    private void RespawnedClientRpc(
-        ClientRpcParams clientRpcParams = default)
-    {
-        if (CompareTag("Player"))
-            EnablePlayerLocally();
-
-        if (!IsOwner)
-            return;
-
-        RespawnScreen screen =
-            FindFirstObjectByType<RespawnScreen>();
-
-        if (screen != null)
-        {
-            screen.Hide();
-            screen.EnableRespawnButton();
         }
     }
 }

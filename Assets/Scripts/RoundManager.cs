@@ -1,3 +1,4 @@
+
 using System.Collections;
 using System.Collections.Generic;
 using Unity.Netcode;
@@ -14,6 +15,10 @@ public class RoundManager : NetworkBehaviour
     [SerializeField] private float spawnRadius = 2f;
     [SerializeField] private float navMeshSampleDistance = 5f;
     [SerializeField, Range(0f, 1f)] private float armedChance = 0.65f;
+
+    [Header("Player Respawn")]
+    [SerializeField] private string playerSpawnPointName = "PlayerSpawn";
+    [SerializeField] private float playerSpacing = 2f;
 
     [Header("Rounds")]
     [SerializeField] private int maxRounds = 10;
@@ -60,6 +65,11 @@ public class RoundManager : NetworkBehaviour
     private readonly List<ulong> activeBotIds = new List<ulong>();
 
     private Coroutine roundCoroutine;
+    private Coroutine restartCoroutine;
+    private bool restartInProgress;
+
+    public string PlayerSpawnPointName => playerSpawnPointName;
+    public float PlayerSpacing => playerSpacing;
 
     private void OnValidate()
     {
@@ -68,12 +78,11 @@ public class RoundManager : NetworkBehaviour
         if (enemiesPerRound == null)
             enemiesPerRound = new List<int>();
 
-        maxRounds = Mathf.Min(maxRounds, enemiesPerRound.Count);
+        if (enemiesPerRound.Count > 0)
+            maxRounds = Mathf.Min(maxRounds, enemiesPerRound.Count);
 
         for (int i = 0; i < enemiesPerRound.Count; i++)
-        {
             enemiesPerRound[i] = Mathf.Max(0, enemiesPerRound[i]);
-        }
     }
 
     public override void OnNetworkSpawn()
@@ -81,34 +90,26 @@ public class RoundManager : NetworkBehaviour
         if (!IsServer)
             return;
 
-        if (botPrefab == null)
+        if (botPrefab == null ||
+            botPrefab.GetComponent<NetworkObject>() == null)
         {
-            Debug.LogError("RoundManager: Bot Prefab não foi configurado ou sua referência foi destruída.");
-            return;
-        }
-
-        NetworkObject prefabNetworkObject = botPrefab.GetComponent<NetworkObject>();
-
-        if (prefabNetworkObject == null)
-        {
-            Debug.LogError("RoundManager: O Bot Prefab precisa ter um NetworkObject na raiz.");
+            Debug.LogError("RoundManager: Configure um Bot Prefab com NetworkObject.");
             return;
         }
 
         if (spawnPoints == null || spawnPoints.Length == 0)
         {
-            Debug.LogError("RoundManager: Nenhum Spawn Point foi configurado.");
+            Debug.LogError("RoundManager: Nenhum Spawn Point dos bots configurado.");
             return;
         }
 
         if (enemiesPerRound == null || enemiesPerRound.Count == 0)
         {
-            Debug.LogError("RoundManager: Configure a quantidade de inimigos por round.");
+            Debug.LogError("RoundManager: Configure os inimigos por round.");
             return;
         }
 
         maxRounds = Mathf.Clamp(maxRounds, 1, enemiesPerRound.Count);
-
         roundCoroutine = StartCoroutine(RunRounds());
     }
 
@@ -118,6 +119,12 @@ public class RoundManager : NetworkBehaviour
         {
             StopCoroutine(roundCoroutine);
             roundCoroutine = null;
+        }
+
+        if (restartCoroutine != null)
+        {
+            StopCoroutine(restartCoroutine);
+            restartCoroutine = null;
         }
     }
 
@@ -133,15 +140,19 @@ public class RoundManager : NetworkBehaviour
                 yield break;
             }
 
-            int round = CurrentRound.Value + 1;
-            CurrentRound.Value = round;
+            CurrentRound.Value++;
 
+            int round = CurrentRound.Value;
             int playerCount = NetworkManager.Singleton.ConnectedClientsList.Count;
             playerCount = Mathf.Max(1, playerCount);
 
             int enemyCount = enemiesPerRound[round - 1] * playerCount;
 
-            Debug.Log("Iniciando Round " + round + " com " + enemyCount + " inimigos para " + playerCount + " jogadores.");
+            Debug.Log(
+                "Iniciando Round " + round +
+                " com " + enemyCount +
+                " inimigos para " + playerCount + " jogadores."
+            );
 
             for (int i = 0; i < enemyCount; i++)
             {
@@ -153,13 +164,12 @@ public class RoundManager : NetworkBehaviour
 
                 if (!SpawnBot(round))
                 {
-                    Debug.LogError("RoundManager: Não foi possível criar um bot. Partida interrompida.");
+                    Debug.LogError("RoundManager: Falha ao criar bot.");
                     FinishMatch();
                     yield break;
                 }
 
                 EnemiesRemaining.Value = GetAliveBotCount();
-
                 yield return new WaitForSeconds(spawnInterval);
             }
 
@@ -183,6 +193,7 @@ public class RoundManager : NetworkBehaviour
             if (round < maxRounds)
             {
                 IsIntermission.Value = true;
+
                 float remaining = intermissionDuration;
 
                 while (remaining > 0f)
@@ -207,29 +218,196 @@ public class RoundManager : NetworkBehaviour
         FinishMatch();
     }
 
+    public Vector3 GetPlayerRespawnPosition(ulong clientId)
+    {
+        GameObject spawnObject = GameObject.Find(playerSpawnPointName);
+
+        if (spawnObject == null)
+        {
+            Debug.LogError(
+                "RoundManager: Não encontrou o Empty chamado " +
+                playerSpawnPointName
+            );
+
+            return Vector3.zero;
+        }
+
+        int index = (int)clientId;
+        float angle = index * 137.5f * Mathf.Deg2Rad;
+        float radius = playerSpacing * Mathf.Sqrt(index);
+
+        Vector3 offset = new Vector3(
+            Mathf.Cos(angle) * radius,
+            0f,
+            Mathf.Sin(angle) * radius
+        );
+
+        return spawnObject.transform.position + offset;
+    }
+
+    public Quaternion GetPlayerRespawnRotation()
+    {
+        GameObject spawnObject = GameObject.Find(playerSpawnPointName);
+
+        return spawnObject != null
+            ? spawnObject.transform.rotation
+            : Quaternion.identity;
+    }
+
+    [ServerRpc(RequireOwnership = false)]
+    public void RequestRestartMatchServerRpc(ServerRpcParams rpcParams = default)
+    {
+        if (!IsServer || restartInProgress)
+            return;
+
+        ulong senderId = rpcParams.Receive.SenderClientId;
+
+        NetworkManager manager = NetworkManager.Singleton;
+
+        if (manager == null ||
+            !manager.ConnectedClients.ContainsKey(senderId))
+        {
+            Debug.LogWarning("[MATCH] Solicitação de reinício de cliente inválido.");
+            return;
+        }
+
+        GameObject playerPrefab = manager.NetworkConfig.PlayerPrefab;
+
+        if (playerPrefab == null)
+        {
+            Debug.LogError("[MATCH] Player Prefab não configurado no NetworkManager.");
+            return;
+        }
+
+        if (restartCoroutine != null)
+            StopCoroutine(restartCoroutine);
+
+        restartCoroutine = StartCoroutine(RestartMatchRoutine());
+    }
+
+    private IEnumerator RestartMatchRoutine()
+    {
+        restartInProgress = true;
+
+        Debug.Log("[MATCH] Reiniciando partida para todos os jogadores.");
+
+        if (roundCoroutine != null)
+        {
+            StopCoroutine(roundCoroutine);
+            roundCoroutine = null;
+        }
+
+        NetworkManager manager = NetworkManager.Singleton;
+
+        if (manager == null || !manager.IsServer)
+        {
+            restartInProgress = false;
+            yield break;
+        }
+
+        List<ulong> connectedClientIds = new List<ulong>();
+
+        foreach (NetworkClient client in manager.ConnectedClientsList)
+            connectedClientIds.Add(client.ClientId);
+
+        GameObject playerPrefab = manager.NetworkConfig.PlayerPrefab;
+
+        if (playerPrefab == null)
+        {
+            Debug.LogError("[MATCH] Player Prefab não configurado.");
+            restartInProgress = false;
+            yield break;
+        }
+
+        List<NetworkObject> spawnedObjects =
+            new List<NetworkObject>(
+                manager.SpawnManager.SpawnedObjects.Values
+            );
+
+        foreach (NetworkObject networkObject in spawnedObjects)
+        {
+            if (networkObject == null || !networkObject.IsSpawned)
+                continue;
+
+            bool isBot =
+                networkObject.CompareTag("Enemy") ||
+                networkObject.GetComponent<MechaBotAI>() != null ||
+                networkObject.GetComponentInChildren<MechaBotAI>(true) != null;
+
+            if (isBot)
+                networkObject.Despawn(true);
+        }
+
+        foreach (ulong clientId in connectedClientIds)
+        {
+            if (!manager.ConnectedClients.TryGetValue(
+                clientId,
+                out NetworkClient client))
+                continue;
+
+            if (client.PlayerObject != null &&
+                client.PlayerObject.IsSpawned)
+            {
+                client.PlayerObject.Despawn(true);
+            }
+        }
+
+        activeBotIds.Clear();
+
+        CurrentRound.Value = 0;
+        EnemiesRemaining.Value = 0;
+        IsIntermission.Value = false;
+        IntermissionRemaining.Value = 0f;
+
+        yield return null;
+
+        foreach (ulong clientId in connectedClientIds)
+        {
+            if (!manager.ConnectedClients.ContainsKey(clientId))
+                continue;
+
+            Vector3 position = GetPlayerRespawnPosition(clientId);
+            Quaternion rotation = GetPlayerRespawnRotation();
+
+            GameObject newPlayer = Instantiate(
+                playerPrefab,
+                position,
+                rotation
+            );
+
+            NetworkObject newNetworkObject =
+                newPlayer.GetComponent<NetworkObject>();
+
+            if (newNetworkObject == null)
+            {
+                Debug.LogError(
+                    "[MATCH] O Player Prefab não possui NetworkObject."
+                );
+
+                Destroy(newPlayer);
+                continue;
+            }
+
+            newNetworkObject.SpawnAsPlayerObject(clientId, true);
+
+            Debug.Log(
+                "[MATCH] Jogador " + clientId + " recriado."
+            );
+        }
+
+        MatchFinished.Value = false;
+
+        restartInProgress = false;
+        restartCoroutine = null;
+
+        roundCoroutine = StartCoroutine(RunRounds());
+
+        Debug.Log("[MATCH] Nova partida iniciada.");
+    }
+
     private bool SpawnBot(int round)
     {
-        if (botPrefab == null)
-        {
-            Debug.LogError("RoundManager: Bot Prefab está nulo ou foi destruído.");
-            return false;
-        }
-
-        NetworkObject prefabNetworkObject = botPrefab.GetComponent<NetworkObject>();
-
-        if (prefabNetworkObject == null)
-        {
-            Debug.LogError("RoundManager: Bot Prefab não possui NetworkObject na raiz.");
-            return false;
-        }
-
-        if (NetworkManager.Singleton == null)
-        {
-            Debug.LogError("RoundManager: NetworkManager não encontrado.");
-            return false;
-        }
-
-        if (!NetworkManager.Singleton.IsServer)
+        if (botPrefab == null || !IsServer)
             return false;
 
         Vector3 spawnPosition = GetSpawnPosition();
@@ -240,26 +418,10 @@ public class RoundManager : NetworkBehaviour
             Quaternion.identity
         );
 
-        if (bot == null)
+        if (bot.GetComponent<MechaBotAI>() == null ||
+            bot.GetComponent<MechaHealth>() == null)
         {
-            Debug.LogError("RoundManager: Falha ao instanciar o bot.");
-            return false;
-        }
-
-        MechaBotAI botAI = bot.GetComponent<MechaBotAI>();
-
-        if (botAI == null)
-        {
-            Debug.LogError("RoundManager: O Bot Prefab não possui MechaBotAI.");
-            Destroy(bot);
-            return false;
-        }
-
-        MechaHealth health = bot.GetComponent<MechaHealth>();
-
-        if (health == null)
-        {
-            Debug.LogError("RoundManager: O Bot Prefab não possui MechaHealth.");
+            Debug.LogError("RoundManager: Bot precisa de MechaBotAI e MechaHealth.");
             Destroy(bot);
             return false;
         }
@@ -268,16 +430,17 @@ public class RoundManager : NetworkBehaviour
 
         if (networkObject == null)
         {
-            Debug.LogError("RoundManager: O bot instanciado não possui NetworkObject.");
             Destroy(bot);
             return false;
         }
 
         networkObject.Spawn(true);
-
         activeBotIds.Add(networkObject.NetworkObjectId);
 
-        Debug.Log("Bot criado no Round " + round + ". ID: " + networkObject.NetworkObjectId);
+        Debug.Log(
+            "Bot criado no Round " + round +
+            ". ID: " + networkObject.NetworkObjectId
+        );
 
         return true;
     }
@@ -293,10 +456,7 @@ public class RoundManager : NetworkBehaviour
         }
 
         if (validSpawnPoints.Count == 0)
-        {
-            Debug.LogWarning("RoundManager: Nenhum Spawn Point válido.");
             return Vector3.zero;
-        }
 
         Transform selectedPoint = validSpawnPoints[
             Random.Range(0, validSpawnPoints.Count)
@@ -325,7 +485,6 @@ public class RoundManager : NetworkBehaviour
             return hit.position;
         }
 
-        Debug.LogWarning("RoundManager: Não foi possível encontrar uma posição válida na NavMesh.");
         return selectedPoint.position;
     }
 
@@ -333,28 +492,20 @@ public class RoundManager : NetworkBehaviour
     {
         if (NetworkManager.Singleton == null ||
             NetworkManager.Singleton.SpawnManager == null)
-        {
             return 0;
-        }
 
         activeBotIds.RemoveAll(id =>
         {
             if (!NetworkManager.Singleton.SpawnManager.SpawnedObjects.TryGetValue(
-                id,
-                out NetworkObject botObject))
-            {
+                id, out NetworkObject botObject))
                 return true;
-            }
 
             if (botObject == null || !botObject.IsSpawned)
                 return true;
 
             MechaHealth health = botObject.GetComponent<MechaHealth>();
 
-            if (health == null || health.IsDead)
-                return true;
-
-            return false;
+            return health == null || health.IsDead;
         });
 
         return activeBotIds.Count;
@@ -362,13 +513,12 @@ public class RoundManager : NetworkBehaviour
 
     private bool AnyAlivePlayers()
     {
-        if (NetworkManager.Singleton == null ||
-            NetworkManager.Singleton.SpawnManager == null)
-        {
-            return false;
-        }
+        NetworkManager manager = NetworkManager.Singleton;
 
-        foreach (NetworkClient client in NetworkManager.Singleton.ConnectedClientsList)
+        if (manager == null || manager.ConnectedClientsList.Count == 0)
+            return false;
+
+        foreach (NetworkClient client in manager.ConnectedClientsList)
         {
             if (client.PlayerObject == null)
                 continue;
@@ -392,6 +542,8 @@ public class RoundManager : NetworkBehaviour
         IntermissionRemaining.Value = 0f;
         EnemiesRemaining.Value = GetAliveBotCount();
 
-        Debug.Log("Partida finalizada.");
+        Debug.Log(
+            "Partida finalizada. Todos os jogadores morreram ou os rounds acabaram."
+        );
     }
 }

@@ -1,4 +1,3 @@
-
 using UnityEngine;
 using TMPro;
 using Unity.Netcode;
@@ -17,9 +16,6 @@ public class LANMultiplayer : MonoBehaviour
     [Header("Movimento do jogador")]
     public MonoBehaviour[] scriptsMovimentoDoPlayer;
 
-    [Header("Pontos de Spawn")]
-    [SerializeField] private Transform[] spawnPoints;
-
     [Header("Configuração")]
     public ushort portaPadrao = 7777;
 
@@ -27,7 +23,6 @@ public class LANMultiplayer : MonoBehaviour
     private UnityTransport transport;
     private bool eventosRegistrados;
     private bool movimentoLiberado;
-    private int nextSpawnIndex;
 
     private void Awake()
     {
@@ -124,65 +119,15 @@ public class LANMultiplayer : MonoBehaviour
         }
     }
 
-    private void AprovarConexao(
-        NetworkManager.ConnectionApprovalRequest request,
-        NetworkManager.ConnectionApprovalResponse response)
-    {
-        if (spawnPoints == null || spawnPoints.Length == 0)
-        {
-            Debug.LogError("Nenhum ponto de spawn configurado.");
-
-            response.Approved = false;
-            response.CreatePlayerObject = false;
-            response.Reason = "Nenhum ponto de spawn configurado.";
-            response.Pending = false;
-            return;
-        }
-
-        Transform spawn = spawnPoints[nextSpawnIndex];
-
-        if (spawn == null)
-        {
-            Debug.LogError("Ponto de spawn inválido: " + nextSpawnIndex);
-
-            response.Approved = false;
-            response.CreatePlayerObject = false;
-            response.Reason = "Ponto de spawn inválido.";
-            response.Pending = false;
-            return;
-        }
-
-        response.Approved = true;
-        response.CreatePlayerObject = true;
-        response.Position = spawn.position;
-        response.Rotation = spawn.rotation;
-        response.Pending = false;
-
-        Debug.Log(
-            "Player " + request.ClientNetworkId +
-            " spawnado em " + spawn.position
-        );
-
-        nextSpawnIndex = (nextSpawnIndex + 1) % spawnPoints.Length;
-    }
-
     public void CriarPartida()
     {
         if (!ValidarComponentes())
-            return;
-
-        if (!ValidarSpawnPoints())
             return;
 
         if (!TryGetPort(out ushort porta))
             return;
 
         transport.SetConnectionData("0.0.0.0", porta, "0.0.0.0");
-
-        nextSpawnIndex = 0;
-
-        networkManager.ConnectionApprovalCallback -= AprovarConexao;
-        networkManager.ConnectionApprovalCallback += AprovarConexao;
 
         AtualizarStatus("Criando sala...");
 
@@ -265,26 +210,6 @@ public class LANMultiplayer : MonoBehaviour
         {
             AtualizarStatus("O NetworkManager já está em execução.");
             return false;
-        }
-
-        return true;
-    }
-
-    private bool ValidarSpawnPoints()
-    {
-        if (spawnPoints == null || spawnPoints.Length == 0)
-        {
-            AtualizarStatus("Configure os pontos de spawn no Inspector.");
-            return false;
-        }
-
-        for (int i = 0; i < spawnPoints.Length; i++)
-        {
-            if (spawnPoints[i] == null)
-            {
-                AtualizarStatus("O ponto de spawn " + i + " está vazio.");
-                return false;
-            }
         }
 
         return true;
@@ -381,15 +306,10 @@ public class LANMultiplayer : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (networkManager != null)
+        if (networkManager != null && eventosRegistrados)
         {
-            if (eventosRegistrados)
-            {
-                networkManager.OnClientConnectedCallback -= AoConectarCliente;
-                networkManager.OnClientDisconnectCallback -= AoDesconectarCliente;
-            }
-
-            networkManager.ConnectionApprovalCallback -= AprovarConexao;
+            networkManager.OnClientConnectedCallback -= AoConectarCliente;
+            networkManager.OnClientDisconnectCallback -= AoDesconectarCliente;
         }
     }
 }

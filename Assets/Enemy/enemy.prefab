@@ -48,6 +48,10 @@ PrefabInstance:
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: -4825055136811793210, guid: 8d1331b8f3117954a9eec666f0eb5ad9, type: 3}
+      propertyPath: m_CastShadows
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 919132149155446097, guid: 8d1331b8f3117954a9eec666f0eb5ad9, type: 3}
       propertyPath: m_Name
       value: enemy
@@ -260,7 +264,6 @@ MonoBehaviour:
   animator: {fileID: 4304430931844063784}
   networkAnimator: {fileID: 5602293162040080157}
   stunDuration: 0.4
-  stunParameter: Hit
   speedParameter: Speed
   strafeXParameter: MoveX
   strafeYParameter: MoveY
@@ -303,7 +306,14 @@ MonoBehaviour:
   NetworkAnimatorExpanded: 0
   AuthorityMode: 0
   m_Animator: {fileID: 4304430931844063784}
-  TransitionStateInfoList: []
+  TransitionStateInfoList:
+  - IsCrossFadeExit: 0
+    Layer: 1
+    OriginatingState: 1080829965
+    DestinationState: 1654612129
+    TransitionDuration: 0.05
+    TriggerNameHash: 1654612129
+    TransitionIndex: 1
   AnimatorParameterEntries:
     ParameterEntries:
     - name: Attack

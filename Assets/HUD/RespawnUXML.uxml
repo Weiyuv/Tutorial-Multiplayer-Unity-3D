@@ -1,9 +1,25 @@
+
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <Style src="project://database/Assets/HUD/RespawnUSS.uss?fileID=7433441132597879392&amp;guid=64143bb7881f0a3489113b81996a744e&amp;type=3#RespawnUSS"/>
+
     <ui:VisualElement name="RespawnOverlay" class="respawn-overlay">
         <ui:VisualElement name="RespawnPanel" class="respawn-panel">
-            <ui:Label name="RespawnTitle" text="UNIDADE DESTRUIDA" class="respawn-title"/>
-            <ui:Button name="RespawnButton" text="RESPAWN" class="respawn-button"/>
+
+            <ui:Label
+                name="RespawnTitle"
+                text="UNIDADE DESTRUIDA"
+                class="respawn-title"/>
+
+            <ui:Button
+                name="RespawnButton"
+                text="RESPAWN"
+                class="respawn-button"/>
+
+            <ui:Button
+                name="RestartMatchButton"
+                text="REINICIAR PARTIDA"
+                class="restart-match-button"/>
+
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

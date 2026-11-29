@@ -83,6 +83,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Player
       objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 68802ae4578278c45a8b16b97cf82dc7, type: 3}
+      propertyPath: m_TagString
+      value: Player
+      objectReference: {fileID: 0}
     - target: {fileID: 1010459188810224315, guid: 68802ae4578278c45a8b16b97cf82dc7, type: 3}
       propertyPath: m_Quality
       value: 0
@@ -140,6 +144,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 68802ae4578278c45a8b16b97cf82dc7, type: 3}
       insertIndex: -1
       addedObject: {fileID: 3452302746162073799}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 68802ae4578278c45a8b16b97cf82dc7, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: -5214100152684449987}
   m_SourcePrefab: {fileID: 100100000, guid: 68802ae4578278c45a8b16b97cf82dc7, type: 3}
 --- !u!1 &2138505892013376635 stripped
 GameObject:
@@ -231,9 +238,10 @@ MonoBehaviour:
   flashColor: {r: 1, g: 0, b: 0, a: 1}
   flashCount: 1
   flashInterval: 0.08
-  enemyDespawnDelay: 3
+  enemyDespawnDelay: 0
   hidePlayerOnDeath: 1
-  disableOnDeath: []
+  disableOnDeath:
+  - {fileID: 1999656468502707663}
 --- !u!114 &2392680355047159311
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -321,7 +329,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Unity.Netcode.Runtime::Unity.Netcode.Components.NetworkAnimator
   ShowTopMostFoldoutHeaderGroup: 1
   NetworkAnimatorExpanded: 0
-  AuthorityMode: 1
+  AuthorityMode: 0
   m_Animator: {fileID: 4613519726063387835}
   TransitionStateInfoList: []
   AnimatorParameterEntries:
@@ -409,6 +417,25 @@ MonoBehaviour:
   SwitchTransformSpaceWhenParented: 0
   Interpolate: 1
   SlerpPosition: 0
+--- !u!114 &-5214100152684449987
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2138505892013376635}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5e8c128a2a02dfa4e87c8628f06ab004, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerRespawnNetwork
+  ShowTopMostFoldoutHeaderGroup: 1
+  CanRespawn:
+    UpdateTraits:
+      MinSecondsBetweenUpdates: 0
+      MaxSecondsBetweenUpdates: 0
+    m_InternalValue: 0
+  respawnHealth: 25
 --- !u!4 &3838471617333547583 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 2605591387605920533, guid: 68802ae4578278c45a8b16b97cf82dc7, type: 3}
